@@ -4,6 +4,10 @@
 
 A Java library to assist in batch processing of positional (fixed-width) files.
 
+> [!NOTE]
+> This is an old project of mine, written in 2017. It is now being reviewed with the help of AI and updated to
+> Java 21. The first commit has the original code.
+
 ## The problem
 
 Many systems, banks above all, still integrate by exchanging positional files. A layout document describes the

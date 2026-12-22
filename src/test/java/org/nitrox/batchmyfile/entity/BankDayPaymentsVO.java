@@ -5,13 +5,13 @@ import org.nitrox.batchmyfile.layout.annotation.LayoutField;
 import org.nitrox.batchmyfile.layout.annotation.LayoutPart;
 
 import java.util.ArrayList;
-import java.util.Date;
+import java.time.LocalDate;
 import java.util.List;
 
 public class BankDayPaymentsVO implements ConvertedFileValue {
 
     @LayoutField(name="dateCreation", partFile = "HEADER")
-    private Date sentDate;
+    private LocalDate sentDate;
 
     @LayoutField(name="fileSequential", partFile = "HEADER")
     private Integer numberOfFile;
@@ -19,14 +19,14 @@ public class BankDayPaymentsVO implements ConvertedFileValue {
     @LayoutPart(filePartName = "DETAIL")
     private List<PaymentVO> payments = new ArrayList<>();
 
-    @LayoutField(name="numberLines", partFile = "TRAILLER")
+    @LayoutField(name="numberLines", partFile = "TRAILER")
     private Integer numberOfPayments;
 
-    public Date getSentDate() {
+    public LocalDate getSentDate() {
         return sentDate;
     }
 
-    public void setSentDate(Date sentDate) {
+    public void setSentDate(LocalDate sentDate) {
         this.sentDate = sentDate;
     }
 

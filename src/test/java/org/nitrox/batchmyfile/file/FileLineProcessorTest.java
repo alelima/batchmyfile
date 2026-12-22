@@ -1,109 +1,103 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.file;
 
-
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.nitrox.batchmyfile.dataType.AlfaNumericDTC;
 import org.nitrox.batchmyfile.entity.BankPaymentTestLayout;
-import org.nitrox.batchmyfile.entity.MyFilePartDescriptor;
 import org.nitrox.batchmyfile.exception.ProcessPositionalFileException;
 import org.nitrox.batchmyfile.layout.Field;
+import org.nitrox.batchmyfile.layout.Layout;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Calendar;
-import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Tag("LineProcessor")
 @DisplayName("Testing the file line processor")
-public class FileLineProcessorTest {
-    
+class FileLineProcessorTest {
 
-    @Test
-    @Tag("Fields")
-    public void processTest() {
-        String line = "B20170523143502129";
-        Calendar cal = Calendar.getInstance();
-        cal.set(2017, Calendar.MAY, 23, 0, 0, 0);
-        cal.set(Calendar.MILLISECOND, 0);
+    private enum ThreeCharacterPart implements FilePartType {
+        HEADER("000"), PART_DESCRIPTOR("-1");
 
-        Date expectedDate = cal.getTime();
-        Double expectedValue = Double.valueOf("2.12");
-        LocalTime expectedHour = LocalTime.of(14, 35);
+        private final String value;
 
-        BankPaymentTestLayout bankLayout = new BankPaymentTestLayout();
+        ThreeCharacterPart(String value) {
+            this.value = value;
+        }
 
-        Field partFileFieldDescriptor = new Field(
-                1, "pftd", new AlfaNumericDTC(), MyFilePartDescriptor.PART_DESCRIPTOR, true
-        );
-        FileLineProcessor fileLineProcessor = new FileLineProcessor(line, 1L);
+        @Override
+        public String getValue() {
+            return value;
+        }
+    }
 
-        final StructuredProcessedLine structuredLine = fileLineProcessor.process(partFileFieldDescriptor, bankLayout);
+    private final Layout layout = new BankPaymentTestLayout();
 
-        assertEquals(structuredLine.getLine().get("datePayment"), expectedDate);
-        assertEquals(structuredLine.getLine().get("hourPayment"), expectedHour);
-        assertEquals(structuredLine.getLine().get("valuePayment"), expectedValue);
+    private Map<String, Object> process(String line) {
+        return new FileLineProcessor(line, 7).process(layout.getPartFileDescriptorField(), layout).getLine();
     }
 
     @Test
-    @Tag("Fields")
-    public void processErrorDataTest() {
-        String line = "B200523143502129";
-        Calendar cal = Calendar.getInstance();
-        cal.set(2017, Calendar.MAY, 23, 0, 0, 0);
-        cal.set(Calendar.MILLISECOND, 0);
-
-        Date expectedDate = cal.getTime();
-        Double expectedValue = Double.valueOf("2.12");
-        LocalTime expectedHour = LocalTime.of(14, 35);
-
-        BankPaymentTestLayout bankLayout = new BankPaymentTestLayout();
-
-        Field partFileFieldDescriptor = new Field(
-                1, "pftd", new AlfaNumericDTC(), MyFilePartDescriptor.PART_DESCRIPTOR, true
-        );
-        FileLineProcessor fileLineProcessor = new FileLineProcessor(line, 1L);
-
-        assertThrows(ProcessPositionalFileException.class,
-                () -> fileLineProcessor.process(partFileFieldDescriptor, bankLayout)) ;
-
+    void readsEveryFieldOfTheLine() {
+        assertEquals(Map.of(
+                "datePayment", LocalDate.of(2017, 5, 23),
+                "hourPayment", LocalTime.of(14, 35),
+                "valuePayment", new BigDecimal("2.12")), process("B2017052314350212"));
     }
 
     @Test
-    @Tag("Fields")
-    public void processErrorTest() {
-        String line = "B2017052314350    ";
-        Calendar cal = Calendar.getInstance();
-        cal.set(2017, Calendar.MAY, 23, 0, 0, 0);
-        cal.set(Calendar.MILLISECOND, 0);
+    void anOptionalFieldMayBeBlankOrMissing() {
+        assertNull(process("B201705231435    ").get("valuePayment"));
+        assertNull(process("B201705231435").get("valuePayment"));
+    }
 
-        Date expectedDate = cal.getTime();
-        LocalTime expectedHour = LocalTime.of(14, 35);
+    @Test
+    void anOptionalFieldWithAnInvalidValueIsAnError() {
+        var exception = assertThrows(ProcessPositionalFileException.class, () -> process("B201705231435XXXX"));
+        assertEquals("valuePayment", exception.getFieldName());
+    }
 
-        BankPaymentTestLayout bankLayout = new BankPaymentTestLayout();
+    @Test
+    void anObligatoryFieldCannotBeBlank() {
+        var exception = assertThrows(ProcessPositionalFileException.class, () -> process("B20170523    0212"));
+        assertEquals("hourPayment", exception.getFieldName());
+    }
 
-        Field partFileFieldDescriptor = new Field(
-                1, "pftd", new AlfaNumericDTC(), MyFilePartDescriptor.PART_DESCRIPTOR, true
-        );
-        FileLineProcessor fileLineProcessor = new FileLineProcessor(line, 1L);
+    @Test
+    void theErrorTellsWhereTheProblemIs() {
+        var exception = assertThrows(ProcessPositionalFileException.class, () -> process("B2017052399990212"));
+        assertEquals("hourPayment", exception.getFieldName());
+        assertEquals(7, exception.getLineNumber());
+        assertEquals(10, exception.getPosition());
+        assertTrue(exception.getMessage().contains("B2017052399990212"));
+    }
 
-//        assertThrows(ProcessPositionalFileException.class,
-//                () -> fileLineProcessor.process(partFileFieldDescriptor, bankLayout)) ;
+    @Test
+    void anUnknownFilePartIsAnError() {
+        var exception = assertThrows(ProcessPositionalFileException.class, () -> process("X2017"));
+        assertTrue(exception.getMessage().contains("Unknown file part 'X'"));
+    }
 
-        final StructuredProcessedLine structuredLine = fileLineProcessor.process(partFileFieldDescriptor, bankLayout);
+    @Test
+    void theFilePartDescriptorMayHaveMoreThanOneCharacter() {
+        Field descriptor = new Field(3, "descriptor", new AlfaNumericDTC(), ThreeCharacterPart.PART_DESCRIPTOR, true);
+        Field name = new Field(4, "name", new AlfaNumericDTC(), ThreeCharacterPart.HEADER, true);
 
-        assertEquals(structuredLine.getLine().get("datePayment"), expectedDate);
-        assertEquals(structuredLine.getLine().get("hourPayment"), expectedHour);
-        assertEquals(structuredLine.getLine().get("valuePayment"), null);
+        StructuredProcessedLine line = new FileLineProcessor("000ABCD", 1).process(descriptor, () -> List.of(name));
 
+        assertEquals(ThreeCharacterPart.HEADER, line.getFilePartTypeOfLine());
+        assertEquals("ABCD", line.getLine().get("name"));
+    }
+
+    @Test
+    void theLayoutNeedsAFilePartDescriptor() {
+        Layout withoutDescriptor = List::of;
+        assertThrows(IllegalStateException.class, withoutDescriptor::getPartFileDescriptorField);
     }
 }

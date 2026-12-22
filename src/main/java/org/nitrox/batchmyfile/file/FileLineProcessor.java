@@ -1,83 +1,71 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.file;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 import org.nitrox.batchmyfile.exception.ProcessPositionalFileException;
 import org.nitrox.batchmyfile.layout.Field;
 import org.nitrox.batchmyfile.layout.FieldDataTypeConverter;
 import org.nitrox.batchmyfile.layout.Layout;
+import org.nitrox.batchmyfile.util.StringUtil;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Splits one line into its fields. The part file descriptor is always the first field of the line.
+ */
 public class FileLineProcessor {
 
-    public static final int START_OF_LINE = 0;
+    private final String line;
 
-    String line;
-    long lineNumber;
-    String originalLine;
-
-    private int cursor = 0;
+    private final long lineNumber;
 
     public FileLineProcessor(String line, long lineNumber) {
         this.line = line;
         this.lineNumber = lineNumber;
-        this.originalLine = line;
     }
 
-    public StructuredProcessedLine process(Field genericPartFileDescriptorField, Layout layout) {
-        FilePartType filePartType = this.getLinePartFileType(genericPartFileDescriptorField);
-        Map<String, Object> lineValues = this.getFieldsLineValues(filePartType, layout);
-        return new StructuredProcessedLine(filePartType, lineValues);
-    }
+    public StructuredProcessedLine process(Field partFileDescriptorField, Layout layout) {
+        FilePartType filePartType = readFilePartType(partFileDescriptorField);
 
-    private Map<String, Object> getFieldsLineValues(FilePartType filePartType, Layout layout) {
-        fillLineIfSmallerThanTotalSize(layout, filePartType);
-        List<Field> fields = layout.getFieldsByFilePartType(filePartType);
-        return this.getLineFieldsValues(fields);
-    }
-
-    private FilePartType getLinePartFileType(Field genericPartFileDescriptorField) {
-        String partFileDescriptorValue = this.getFieldValue(genericPartFileDescriptorField).toString();
-        Class partFileDescClass = genericPartFileDescriptorField.getFilePartTipe().getClass();
-        this.line = line.substring(1, line.length());
-        return FilePartType.getFilePartTypeByValue(partFileDescriptorValue, partFileDescClass);
-    }
-
-    private void fillLineIfSmallerThanTotalSize (Layout layout, FilePartType filePartType) {
-        int totalLineChar = layout.getLineSizeByFilePartType(filePartType);
-        if (line.length() < totalLineChar) {
-            line = String.format("%-" + totalLineChar + "s", line);
+        Map<String, Object> fieldValues = new LinkedHashMap<>();
+        int start = partFileDescriptorField.getSize();
+        for (Field field : layout.getFieldsByFilePartType(filePartType)) {
+            fieldValues.put(field.getName(), readField(field, start));
+            start += field.getSize();
         }
+        return new StructuredProcessedLine(filePartType, fieldValues);
     }
 
-    private Object getFieldValue(Field field) {
-        int range = field.getSize() + cursor;
-        String fieldValue = "";
-        Object value = null;
+    private FilePartType readFilePartType(Field partFileDescriptorField) {
+        String descriptorValue = String.valueOf(readField(partFileDescriptorField, 0));
+        FilePartType filePartType = FilePartType.getFilePartTypeByValue(
+                descriptorValue, FilePartType.enumClassOf(partFileDescriptorField.getFilePartType()));
+        if (filePartType == null) {
+            throw error("Unknown file part '" + descriptorValue + "'", null, partFileDescriptorField, 0);
+        }
+        return filePartType;
+    }
+
+    private Object readField(Field field, int start) {
+        String text = textAt(start, field.getSize());
+        Object value;
         try {
-            fieldValue = this.line.substring(cursor, range);
-            value = FieldDataTypeConverter.stringToObject(fieldValue, field);
-        } catch (Exception e) {
-            if(field.isObligatory()) {
-                String message = "Error in get the file value";
-                throw new ProcessPositionalFileException(message, e, field.getName(),
-                        Long.toString(lineNumber), Integer.toString(cursor + 1), originalLine);
-            }
+            value = text.isBlank() ? null : FieldDataTypeConverter.stringToObject(text, field);
+        } catch (RuntimeException exception) {
+            throw error("Invalid value '" + text + "'", exception, field, start);
         }
-        cursor = range;
+        if (value == null && field.isObligatory()) {
+            throw error("Obligatory field without a value", null, field, start);
+        }
         return value;
     }
 
-    private Map<String, Object> getLineFieldsValues(List<Field> fields) {
-        this.cursor = START_OF_LINE;
-        LinkedHashMap<String, Object> fieldValues = new LinkedHashMap<>();
-        fields.forEach(field -> fieldValues.put(field.getName(), this.getFieldValue(field)));
-        return fieldValues;
+    /** Lines may come without their trailing spaces, so the missing positions are read as spaces. */
+    private String textAt(int start, int size) {
+        String available = line.substring(Math.min(start, line.length()), Math.min(start + size, line.length()));
+        return StringUtil.padRight(available, size);
+    }
+
+    private ProcessPositionalFileException error(String message, Throwable cause, Field field, int start) {
+        return new ProcessPositionalFileException(message, cause, field.getName(), lineNumber, start + 1, line);
     }
 }

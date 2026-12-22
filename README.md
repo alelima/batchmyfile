@@ -1,44 +1,157 @@
 # batchmyfile
-A library to assist in batch processing of positional files.
 
-# The problem
+[![CI](https://github.com/alelima/batchmyfile/actions/workflows/ci.yml/badge.svg)](https://github.com/alelima/batchmyfile/actions/workflows/ci.yml)
 
-In many Systems the integration way used is exchange of positional files. These files have a layout with descripts de size and type of informations fields.
-Like This:  
+A Java library to assist in batch processing of positional (fixed-width) files.
 
-File content:  
-0201709120001  
-10012017052300129  
-10022017052300130  
-20002  
+## The problem
 
-Layout:  
-<b>Header</b> - part file description value = 0
+Many systems, banks above all, still integrate by exchanging positional files. A layout document describes the
+size and the type of each field. For example, this file:
 
-|Position|Name|Data Type|Obligatory|
+```
+0201709120001
+10001201705230012990
+10002201705230013050
+20002
+```
+
+follows this layout:
+
+**Header**: record type = 0
+
+| Position | Name | Data type | Obligatory |
 |---|---|---|---|
-| 1 - 1 | part file description | Alphanumeric  | yes  |
-| 2 - 9 | date of creation  | Date | yes  |
-| 10 - 13  | Sequential Number  | Numeric | yes  |
+| 1 - 1 | record type | Alphanumeric | yes |
+| 2 - 9 | date of creation | Date | yes |
+| 10 - 13 | file number | Numeric | yes |
 
-<b>Detail</b> - part file description value = 1
+**Detail**: record type = 1
 
-|Position|Name|Data Type|Obligatory|
+| Position | Name | Data type | Obligatory |
 |---|---|---|---|
-| 1 - 1 | part file description | Alphanumeric  | yes |
-| 2 - 5 | sequential number line | Numeric | yes |
-| 6 - 13  | date of payment | Date | yes |
-| 14 - 20  | value of payment | Currency | yes |
+| 1 - 1 | record type | Alphanumeric | yes |
+| 2 - 5 | line number | Numeric | yes |
+| 6 - 13 | date of payment | Date | yes |
+| 14 - 20 | amount, 2 decimal places | Currency | yes |
 
-<b>Trailler</b> -  part file description value = 2 , part file description; position 1 to 4, number of lines in this file.  
+**Trailer**: record type = 2
 
-|Position|Name|Data Type|Obligatory|
+| Position | Name | Data type | Obligatory |
 |---|---|---|---|
-| 1 - 1 | part file description | Alphanumeric  | yes  |
-| 2 - 5 | number of lines in this file | Numeric | yes  |
+| 1 - 1 | record type | Alphanumeric | yes |
+| 2 - 5 | number of payments | Numeric | yes |
 
-# The Solution:
+## The solution
 
-First you only have to create a class that implements the batchmyfile Layout interface, and define in this classes the same fields that are specified in the file layout documentation.
-Second you have to create a object where the file values where the values will be loaded guided by some annotations.
+First, write a class that implements `Layout`, with the same fields as the layout document, in the same order:
 
+```java
+class PaymentLayout implements Layout {
+
+    @PartFileDescriptorField
+    private final Field recordType = field("recordType", 1, new AlfaNumericDTC(), PART_DESCRIPTOR);
+
+    @Override
+    public List<Field> getFields() {
+        return List.of(
+                recordType,
+                field("creationDate", 8, new DateDTC("yyyyMMdd"), HEADER),
+                field("fileNumber", 4, new IntegerDTC(), HEADER),
+                field("lineNumber", 4, new IntegerDTC(), DETAIL),
+                field("paymentDate", 8, new DateDTC("yyyyMMdd"), DETAIL),
+                field("amount", 7, new DecimalDTC(2), DETAIL),
+                field("numberOfPayments", 4, new IntegerDTC(), TRAILER));
+    }
+
+    private static Field field(String name, int size, DataTypeConverter dataType, FilePartType filePart) {
+        return LayoutFieldBuilder.newBuilder()
+                .name(name).size(size).dataType(dataType).filePartType(filePart).obligatory(true)
+                .build();
+    }
+}
+```
+
+`HEADER`, `DETAIL`, `TRAILER` and `PART_DESCRIPTOR` come from `DefaultFilePartType` (record types 0, 1 and 2).
+For other record types, write your own enum that implements `FilePartType`.
+
+Second, write the classes that receive the values, guided by annotations:
+
+```java
+class PaymentFile implements ConvertedFileValue {
+
+    @LayoutField(name = "creationDate", partFile = "HEADER")
+    LocalDate creationDate;
+
+    @LayoutPart(filePartName = "DETAIL")
+    List<Payment> payments;
+
+    @LayoutField(name = "numberOfPayments", partFile = "TRAILER")
+    Integer numberOfPayments;
+}
+
+class Payment implements ConvertedFileValue {
+
+    @LayoutField(name = "paymentDate", partFile = "DETAIL")
+    LocalDate date;
+
+    @LayoutField(name = "amount", partFile = "DETAIL")
+    BigDecimal amount;
+}
+```
+
+Then read the file:
+
+```java
+PaymentFile paymentFile = new BatchMyFile<PaymentFile>()
+        .forThis(new PaymentFile())
+        .withLayout(new PaymentLayout())
+        .ofFile(new File("payments.txt"))
+        .process();
+```
+
+This example is a test of the project: [ReadmeExampleTest](src/test/java/org/nitrox/batchmyfile/ReadmeExampleTest.java).
+
+## Data types
+
+| Converter | Java type | In the file |
+|---|---|---|
+| `AlfaNumericDTC` | `String` | aligned to the left, completed with spaces |
+| `IntegerDTC` | `Integer` | unsigned, completed with zeros on the left |
+| `DecimalDTC` | `BigDecimal` | unsigned, implicit decimal separator by default |
+| `DateDTC` | `LocalDate` | any date pattern; all zeros means no date |
+| `HourDTC` | `LocalTime` | `HHmm` by default |
+
+For other types, implement `DataTypeConverter`.
+
+## Errors
+
+A value that does not match the layout is never ignored. The exception tells the field, the position and the line:
+
+```
+Invalid value '9999'
+Error in field hourPayment in position 10 from line number 7
+in line: B2017052399990212
+total line size: 17
+```
+
+The message has the whole line, so take care with sensitive data before you send it to a log.
+
+## Current limits
+
+- The record type must be the first field of the line, so CNAB 240 (record type in position 8, with batches and
+  segments) is not supported yet. It is the next step.
+- It only reads files. The converters can already write a value, but nothing writes a whole file yet.
+- Files must be in UTF-8, and are loaded entirely in memory.
+
+## Build
+
+It needs Java 21 or later and Maven, and has no runtime dependencies.
+
+```bash
+mvn verify
+```
+
+## License
+
+[MIT](LICENSE)

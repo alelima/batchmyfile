@@ -5,7 +5,7 @@ import org.nitrox.batchmyfile.file.FilePartType;
 public enum MyFilePartDescriptor implements FilePartType {
     HEADER("A"),
     DETAIL("B"),
-    TRAILLER("C"),
+    TRAILER("C"),
     PART_DESCRIPTOR("-1");
 
     private String value;

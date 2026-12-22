@@ -1,34 +1,37 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.file;
 
-
+/**
+ * A part of the file (header, detail, trailer...). Must be implemented by an enum.
+ */
 public interface FilePartType {
 
-    public String getValue();
+    /** The value that identifies this part in the lines of the file. */
+    String getValue();
 
-    @SuppressWarnings("unchecked")
-//    public default Class<? extends Enum> getEnumClass() {
-//        String teste = "";
-//        return (Class<Enum<?>>) this.getClass();
-//    }
-
-    public static <T extends FilePartType> FilePartType getFilePartTypeByValue(String typeValue, Class<T> enumType) {
-        for (FilePartType e : enumType.getEnumConstants()) {
-            if(e.getValue().equals(typeValue)) {
-                return e;
+    /** @return the part identified by this value, or null if there is none */
+    static <T extends FilePartType> T getFilePartTypeByValue(String typeValue, Class<T> enumType) {
+        for (T filePart : enumType.getEnumConstants()) {
+            if (filePart.getValue().equals(typeValue)) {
+                return filePart;
             }
         }
         return null;
     }
 
-    //TODO: Future Test here, can't not return null
-    public static <T extends FilePartType> FilePartType valueOf(String typeValue, Class<T> enumType) {
-        T[] enums = enumType.getEnumConstants();
-	    return (FilePartType) Enum.valueOf((Class<? extends Enum>)enums[0].getClass(), typeValue);
+    static <T extends FilePartType> T valueOf(String constantName, Class<T> enumType) {
+        for (T filePart : enumType.getEnumConstants()) {
+            if (((Enum<?>) filePart).name().equals(constantName)) {
+                return filePart;
+            }
+        }
+        throw new IllegalArgumentException("No file part named " + constantName + " in " + enumType.getName());
     }
 
+    /** Works for constants with a body too, whose getClass() is not the enum itself. */
+    static Class<? extends FilePartType> enumClassOf(FilePartType filePart) {
+        if (filePart instanceof Enum<?> constant) {
+            return constant.getDeclaringClass().asSubclass(FilePartType.class);
+        }
+        throw new IllegalArgumentException("A FilePartType must be an enum: " + filePart.getClass().getName());
+    }
 }

@@ -1,57 +1,47 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.file;
-
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 import org.nitrox.batchmyfile.layout.Field;
 import org.nitrox.batchmyfile.layout.Layout;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 public class FileProcessor {
 
+    /**
+     * Reads every line of the file and groups them by file part, in file order.
+     * Blank lines are skipped, but still counted in the line numbers reported by errors.
+     *
+     * @throws UncheckedIOException if the file cannot be read
+     */
     public Map<FilePartType, List<StructuredProcessedLine>> process(File file, Layout layout) {
-
-        Map<FilePartType, List<StructuredProcessedLine>> fileValues = null;
-        try {
-            fileValues = importaInformacoesArquivo(file, layout);
-        } catch (IOException e) {
-            // TODO: Gerar Exceção aqui depois
-            e.printStackTrace();
-        }
-        return fileValues;
-    }
-
-    private Map<FilePartType, List<StructuredProcessedLine>> importaInformacoesArquivo(File arquivo, Layout layout) throws IOException {
         Field partFileDescriptorField = layout.getPartFileDescriptorField();
-        List<StructuredProcessedLine> structuredLines = new ArrayList<>();
-        transformFileLinesInStructuredLines(arquivo, layout, partFileDescriptorField, structuredLines);
+        Map<FilePartType, List<StructuredProcessedLine>> linesByFilePart = new HashMap<>();
 
-        return structuredLines.stream()
-                .collect(Collectors.groupingBy(StructuredProcessedLine::getFilePartTypeOfLine));
-
-
-    }
-
-    private void transformFileLinesInStructuredLines(File arquivo, Layout layout, Field partFileDescriptorField, List<StructuredProcessedLine> structuredLines) throws IOException {
-
-        AtomicLong counter = new AtomicLong();
-        Files.lines(arquivo.toPath()).forEach(
-                linha -> {
-                    FileLineProcessor lineProcessor = new FileLineProcessor(linha, counter.incrementAndGet());
-                    StructuredProcessedLine spl = lineProcessor.process(partFileDescriptorField, layout);
-                    structuredLines.add(spl);
+        try (BufferedReader reader = Files.newBufferedReader(file.toPath())) {
+            long lineNumber = 0;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                if (line.isBlank()) {
+                    continue;
                 }
-        );
+                StructuredProcessedLine processedLine =
+                        new FileLineProcessor(line, lineNumber).process(partFileDescriptorField, layout);
+                linesByFilePart
+                        .computeIfAbsent(processedLine.getFilePartTypeOfLine(), filePart -> new ArrayList<>())
+                        .add(processedLine);
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Could not read the file " + file, exception);
+        }
+        return linesByFilePart;
     }
 }

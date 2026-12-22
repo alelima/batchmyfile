@@ -10,36 +10,42 @@ import org.nitrox.batchmyfile.layout.Layout;
 import java.io.File;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
-public class BatchMyFile {
+/**
+ * Entry point: reads a positional file, described by a {@link Layout}, into an annotated object.
+ *
+ * @param <T> the type of the object that receives the file values
+ */
+public class BatchMyFile<T extends ConvertedFileValue> {
 
     private Layout layout;
 
     private File file;
 
-    private ConvertedFileValue cfv;
+    private T target;
 
-    public BatchMyFile ofFile(File file) {
+    public BatchMyFile<T> ofFile(File file) {
         this.file = file;
         return this;
     }
 
-    public BatchMyFile withLayout(Layout layout) {
+    public BatchMyFile<T> withLayout(Layout layout) {
         this.layout = layout;
         return this;
     }
 
-    public BatchMyFile forThis(ConvertedFileValue convertedValue) {
-        this.cfv = convertedValue;
+    public BatchMyFile<T> forThis(T target) {
+        this.target = target;
         return this;
     }
 
-    public ConvertedFileValue process() {
-        FileProcessor fileProcessor = new FileProcessor();
-        Map<FilePartType, List<StructuredProcessedLine>> structuredFile =
-                fileProcessor.process(this.file, this.layout);
+    public T process() {
+        Objects.requireNonNull(target, "Call forThis(...) before process()");
+        Objects.requireNonNull(layout, "Call withLayout(...) before process()");
+        Objects.requireNonNull(file, "Call ofFile(...) before process()");
 
-        FileValueConverter fileConversor = new FileValueConverter();
-        return fileConversor.convert(this.cfv, this.layout, structuredFile);
+        Map<FilePartType, List<StructuredProcessedLine>> structuredFile = new FileProcessor().process(file, layout);
+        return new FileValueConverter().convert(target, layout, structuredFile);
     }
 }

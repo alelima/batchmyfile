@@ -3,25 +3,26 @@ package org.nitrox.batchmyfile.entity;
 import org.nitrox.batchmyfile.converter.ConvertedFileValue;
 import org.nitrox.batchmyfile.layout.annotation.LayoutField;
 
+import java.math.BigDecimal;
 import java.time.LocalTime;
-import java.util.Date;
+import java.time.LocalDate;
 
 public class PaymentVO implements ConvertedFileValue {
 
     @LayoutField(name = "datePayment", partFile = "DETAIL")
-    private Date dateOfPayment;
+    private LocalDate dateOfPayment;
 
     @LayoutField(name = "hourPayment", partFile = "DETAIL")
     private LocalTime hourOfPayment;
 
     @LayoutField(name = "valuePayment", partFile = "DETAIL")
-    private Double valueOfPayment;
+    private BigDecimal valueOfPayment;
 
-    public Date getDateOfPayment() {
+    public LocalDate getDateOfPayment() {
         return dateOfPayment;
     }
 
-    public void setDateOfPayment(Date dateOfPayment) {
+    public void setDateOfPayment(LocalDate dateOfPayment) {
         this.dateOfPayment = dateOfPayment;
     }
 
@@ -33,11 +34,11 @@ public class PaymentVO implements ConvertedFileValue {
         this.hourOfPayment = hourOfPayment;
     }
 
-    public Double getValueOfPayment() {
+    public BigDecimal getValueOfPayment() {
         return valueOfPayment;
     }
 
-    public void setValueOfPayment(Double valueOfPayment) {
+    public void setValueOfPayment(BigDecimal valueOfPayment) {
         this.valueOfPayment = valueOfPayment;
     }
 }

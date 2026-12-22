@@ -1,8 +1,3 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.entity;
 
 import org.nitrox.batchmyfile.builder.LayoutFieldBuilder;
@@ -43,8 +38,8 @@ public class BankPaymentTestLayout implements Layout {
 
     private final Field valuePayment = new Field(4, "valuePayment", new DecimalDTC(), MyFilePartDescriptor.DETAIL, false);
 
-    //TRAILLER
-    private final Field numberLines = new Field(4, "numberLines", new IntegerDTC(), MyFilePartDescriptor.TRAILLER, true);
+    //TRAILER
+    private final Field numberLines = new Field(4, "numberLines", new IntegerDTC(), MyFilePartDescriptor.TRAILER, true);
 
 
     @Override

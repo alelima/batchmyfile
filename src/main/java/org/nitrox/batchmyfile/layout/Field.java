@@ -1,8 +1,3 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.layout;
 
 import org.nitrox.batchmyfile.dataType.DataTypeConverter;
@@ -32,7 +27,7 @@ public class Field {
     /**
      * The part of file which this field belongs
      */
-    private FilePartType filePartTipe;
+    private FilePartType filePartType;
 
     /**
      * Representing if value representation of this field is in file is obligatory or not.
@@ -51,14 +46,17 @@ public class Field {
      * @param size
      * @param name
      * @param dataTypeConverter
-     * @param filePartTipe
+     * @param filePartType
      * @param obligatory
      */
-    public Field(int size, String name, DataTypeConverter dataTypeConverter, FilePartType filePartTipe, boolean obligatory) {
+    public Field(int size, String name, DataTypeConverter dataTypeConverter, FilePartType filePartType, boolean obligatory) {
+        if (size < 1) {
+            throw new IllegalArgumentException("The size of the field " + name + " must be at least 1");
+        }
         this.size = size;
         this.name = name;
         this.dataTypeConverter = dataTypeConverter;
-        this.filePartTipe = filePartTipe;
+        this.filePartType = filePartType;
         this.obligatory = obligatory;
     }
     
@@ -74,8 +72,8 @@ public class Field {
         return dataTypeConverter;
     }
 
-    public FilePartType getFilePartTipe() {
-        return filePartTipe;
+    public FilePartType getFilePartType() {
+        return filePartType;
     }
 
     public boolean isObligatory() {

@@ -1,13 +1,6 @@
-/*
- * To change this license header, choose License Headers in Project Properties.
- * To change this template file, choose Tools | Templates
- * and open the template in the editor.
- */
 package org.nitrox.batchmyfile.layout;
 
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.nitrox.batchmyfile.file.FilePartType;
 import org.nitrox.batchmyfile.layout.annotation.PartFileDescriptorField;
@@ -33,38 +26,36 @@ public interface Layout {
      * @return field representing the value of part of file.
      */
     public default Field getPartFileDescriptorField() {
-        java.lang.reflect.Field[] fields = ReflectionUtil.getFields(this.getClass());
-        for (java.lang.reflect.Field field : fields) {
-            if(field.isAnnotationPresent(PartFileDescriptorField.class)) {
+        for (java.lang.reflect.Field field : ReflectionUtil.getFields(this.getClass())) {
+            if (field.isAnnotationPresent(PartFileDescriptorField.class)) {
                 try {
                     field.setAccessible(true);
-                    ((Field) field.get(this)).setPartFileDescriptor(true);
-                    return (Field)field.get(this);
-                } catch (IllegalArgumentException|IllegalAccessException ex) {
-                    Logger.getLogger(Layout.class.getName()).log(Level.SEVERE, null, ex);
-                } finally {
-                    field.setAccessible(false);
+                    Field descriptorField = (Field) field.get(this);
+                    descriptorField.setPartFileDescriptor(true);
+                    return descriptorField;
+                } catch (IllegalAccessException exception) {
+                    throw new IllegalStateException("Could not read " + field, exception);
                 }
-
             }
         }
-        return null; //TODO: Remove this null
+        throw new IllegalStateException(
+                getClass().getName() + " needs a field annotated with @PartFileDescriptorField");
     }
 
     /**
-     * Return all fields in the same part file (ex: all files of header)
+     * Return all fields in the same part file (ex: all fields of header)
      * @param filePartType the part file for desired fields
      * @return list of fields which are part of the same part file.
      */
     public default List<Field> getFieldsByFilePartType(FilePartType filePartType) {
         List<Field> fieldsByFilePart = getFields().stream().filter(field
-                -> field.getFilePartTipe().equals(filePartType) && !field.isPartFileDescriptor())
+                -> field.getFilePartType().equals(filePartType) && !field.isPartFileDescriptor())
                 .collect(Collectors.toList());
         return fieldsByFilePart;
     }
 
     /**
-     * Return the summed size of all fields which are part of the same part file.     *
+     * Return the summed size of all fields which are part of the same part file.
      * @param filePartType the part file for desired fields
      * @return the size of one line of part file passed
      */

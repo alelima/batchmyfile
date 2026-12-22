@@ -1,9 +1,11 @@
 package org.nitrox.batchmyfile.layout;
 
+import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.nitrox.batchmyfile.file.FilePartType;
 import org.nitrox.batchmyfile.layout.annotation.PartFileDescriptorField;
+import org.nitrox.batchmyfile.layout.annotation.SegmentField;
 import org.nitrox.batchmyfile.util.ReflectionUtil;
 
 /**
@@ -26,20 +28,35 @@ public interface Layout {
      * @return field representing the value of part of file.
      */
     public default Field getPartFileDescriptorField() {
+        Field descriptorField = getAnnotatedField(PartFileDescriptorField.class);
+        if (descriptorField == null) {
+            throw new IllegalStateException(
+                    getClass().getName() + " needs a field annotated with @PartFileDescriptorField");
+        }
+        return descriptorField;
+    }
+
+    /**
+     * @return the field annotated with SegmentField, or null if the layout has no segments
+     */
+    public default Field getSegmentField() {
+        return getAnnotatedField(SegmentField.class);
+    }
+
+    private Field getAnnotatedField(Class<? extends Annotation> annotation) {
         for (java.lang.reflect.Field field : ReflectionUtil.getFields(this.getClass())) {
-            if (field.isAnnotationPresent(PartFileDescriptorField.class)) {
+            if (field.isAnnotationPresent(annotation)) {
                 try {
                     field.setAccessible(true);
-                    Field descriptorField = (Field) field.get(this);
-                    descriptorField.setPartFileDescriptor(true);
-                    return descriptorField;
+                    Field annotatedField = (Field) field.get(this);
+                    annotatedField.setPartFileDescriptor(true);
+                    return annotatedField;
                 } catch (IllegalAccessException exception) {
                     throw new IllegalStateException("Could not read " + field, exception);
                 }
             }
         }
-        throw new IllegalStateException(
-                getClass().getName() + " needs a field annotated with @PartFileDescriptorField");
+        return null;
     }
 
     /**
@@ -52,15 +69,5 @@ public interface Layout {
                 -> field.getFilePartType().equals(filePartType) && !field.isPartFileDescriptor())
                 .collect(Collectors.toList());
         return fieldsByFilePart;
-    }
-
-    /**
-     * Return the summed size of all fields which are part of the same part file.
-     * @param filePartType the part file for desired fields
-     * @return the size of one line of part file passed
-     */
-    public default int getLineSizeByFilePartType(FilePartType filePartType) {
-        List<Field> fields = getFieldsByFilePartType(filePartType);
-        return fields.stream().mapToInt(field -> field.getSize()).sum();
     }
 }

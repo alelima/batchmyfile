@@ -19,7 +19,11 @@ public class LayoutFieldBuilder {
     }
 
     public static interface SizeStep {
+        /** The field starts right after the previous one. */
         DataTypeStep size(int size);
+
+        /** The first and the last position of the field in the line, as in layout documents: both count, from 1. */
+        DataTypeStep positions(int from, int to);
     }
 
     public static interface DataTypeStep {

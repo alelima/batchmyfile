@@ -116,6 +116,64 @@ PaymentFile paymentFile = new BatchMyFile<PaymentFile>()
 
 This example is a test of the project: [ReadmeExampleTest](src/test/java/org/nitrox/batchmyfile/ReadmeExampleTest.java).
 
+## CNAB 240
+
+Brazilian banks use the CNAB 240 layout, from FEBRABAN. It has the record type in position 8, details split into
+segments (position 14), and batches with their own header and trailer:
+
+```
+file header             0
+  batch header          1
+    detail, segment T   3 T   a bank slip...
+    detail, segment U   3 U   ...and its payment
+  batch trailer         5
+file trailer            9
+```
+
+Three features cover it. In the layout, give the positions exactly as they are in the manual of the bank. Fields that
+you don't need may be left out:
+
+```java
+@PartFileDescriptorField
+private final Field recordType = LayoutFieldBuilder.newBuilder()
+        .name("recordType").positions(8, 8).dataType(new AlfaNumericDTC())
+        .filePartType(PART_DESCRIPTOR).obligatory(true).build();
+```
+
+Mark the segment with `@SegmentField`, and return it in `getSegment()` of your `FilePartType`:
+
+```java
+SEGMENT_T("3", "T"),
+SEGMENT_U("3", "U"),
+```
+
+In the classes that receive the values, `includes` tells which lines belong to the same item of a list. The items may
+have lists too:
+
+```java
+@LayoutPart(filePartName = "BATCH_HEADER",
+        includes = {"SEGMENT_T", "SEGMENT_U", "SEGMENT_Y", "BATCH_TRAILER"})
+List<Batch> batches;
+
+// in Batch
+@LayoutPart(filePartName = "SEGMENT_T", includes = {"SEGMENT_U", "SEGMENT_Y"})
+List<BankSlip> bankSlips;
+```
+
+A bank slip without its segment U is an error: it never takes the segment of another one.
+
+The [cnab240](src/test/java/org/nitrox/batchmyfile/cnab240) test package has a complete example, which reads a
+[return file](src/test/resources/cnab240/collection-return.ret) with fictitious data. Its positions come from the
+manual of one bank, and others may differ: always check the manual of yours.
+
+## Encoding
+
+Files are read as UTF-8, unless you choose another encoding:
+
+```java
+new BatchMyFile<PaymentFile>().withCharset(StandardCharsets.ISO_8859_1)
+```
+
 ## Data types
 
 | Converter | Java type | In the file |
@@ -143,10 +201,9 @@ The message has the whole line, so take care with sensitive data before you send
 
 ## Current limits
 
-- The record type must be the first field of the line, so CNAB 240 (record type in position 8, with batches and
-  segments) is not supported yet. It is the next step.
+- The totals in the trailers are read, but comparing them with the content of the file is up to you.
 - It only reads files. The converters can already write a value, but nothing writes a whole file yet.
-- Files must be in UTF-8, and are loaded entirely in memory.
+- Files are loaded entirely in memory.
 
 ## Build
 

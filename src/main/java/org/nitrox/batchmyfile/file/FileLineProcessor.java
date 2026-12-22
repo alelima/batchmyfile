@@ -7,10 +7,13 @@ import org.nitrox.batchmyfile.layout.Layout;
 import org.nitrox.batchmyfile.util.StringUtil;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
- * Splits one line into its fields. The part file descriptor is always the first field of the line.
+ * Splits one line into its fields. A field without a start position follows the previous one,
+ * and the first of them follows the part file descriptor.
  */
 public class FileLineProcessor {
 
@@ -23,26 +26,51 @@ public class FileLineProcessor {
         this.lineNumber = lineNumber;
     }
 
-    public StructuredProcessedLine process(Field partFileDescriptorField, Layout layout) {
-        FilePartType filePartType = readFilePartType(partFileDescriptorField);
+    public StructuredProcessedLine process(Field partFileDescriptorField, Field segmentField, Layout layout) {
+        FilePartType filePartType = readFilePartType(partFileDescriptorField, segmentField);
 
         Map<String, Object> fieldValues = new LinkedHashMap<>();
-        int start = partFileDescriptorField.getSize();
+        int next = startOf(partFileDescriptorField, 0) + partFileDescriptorField.getSize();
         for (Field field : layout.getFieldsByFilePartType(filePartType)) {
+            int start = startOf(field, next);
             fieldValues.put(field.getName(), readField(field, start));
-            start += field.getSize();
+            next = start + field.getSize();
         }
-        return new StructuredProcessedLine(filePartType, fieldValues);
+        return new StructuredProcessedLine(lineNumber, filePartType, fieldValues);
     }
 
-    private FilePartType readFilePartType(Field partFileDescriptorField) {
-        String descriptorValue = String.valueOf(readField(partFileDescriptorField, 0));
-        FilePartType filePartType = FilePartType.getFilePartTypeByValue(
-                descriptorValue, FilePartType.enumClassOf(partFileDescriptorField.getFilePartType()));
-        if (filePartType == null) {
-            throw error("Unknown file part '" + descriptorValue + "'", null, partFileDescriptorField, 0);
+    private FilePartType readFilePartType(Field partFileDescriptorField, Field segmentField) {
+        int descriptorStart = startOf(partFileDescriptorField, 0);
+        String descriptorValue = String.valueOf(readField(partFileDescriptorField, descriptorStart));
+        List<FilePartType> candidates = Stream
+                .of(FilePartType.enumClassOf(partFileDescriptorField.getFilePartType()).getEnumConstants())
+                .filter(filePart -> filePart.getValue().equals(descriptorValue))
+                .map(FilePartType.class::cast)
+                .toList();
+
+        if (candidates.isEmpty()) {
+            throw error("Unknown file part '" + descriptorValue + "'", null, partFileDescriptorField, descriptorStart);
         }
-        return filePartType;
+        if (candidates.stream().allMatch(filePart -> filePart.getSegment() == null)) {
+            return candidates.get(0);
+        }
+        if (segmentField == null) {
+            throw new IllegalStateException("The file part '" + descriptorValue
+                    + "' has segments, but the layout has no field annotated with @SegmentField");
+        }
+
+        int segmentStart = startOf(segmentField, 0);
+        String segment = String.valueOf(readField(segmentField, segmentStart));
+        return candidates.stream()
+                .filter(filePart -> segment.equals(filePart.getSegment()))
+                .findFirst()
+                .orElseThrow(() -> error("Unknown segment '" + segment + "' of the file part '" + descriptorValue + "'",
+                        null, segmentField, segmentStart));
+    }
+
+    /** @return the index in the line, counting from 0 */
+    private static int startOf(Field field, int next) {
+        return field.getStartPosition() > 0 ? field.getStartPosition() - 1 : next;
     }
 
     private Object readField(Field field, int start) {

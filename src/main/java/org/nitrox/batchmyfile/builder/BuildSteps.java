@@ -8,6 +8,8 @@ public class BuildSteps implements LayoutFieldBuilder.NameStep, LayoutFieldBuild
         LayoutFieldBuilder.DataTypeStep, LayoutFieldBuilder.FilePartTypeStep,
         LayoutFieldBuilder.ObligatoryStep, LayoutFieldBuilder.BuildStep {
 
+    private int startPosition;
+
     private int size;
 
     private String name;
@@ -31,6 +33,16 @@ public class BuildSteps implements LayoutFieldBuilder.NameStep, LayoutFieldBuild
     }
 
     @Override
+    public LayoutFieldBuilder.DataTypeStep positions(int from, int to) {
+        if (from < 1 || to < from) {
+            throw new IllegalArgumentException("Invalid positions of the field " + name + ": " + from + " - " + to);
+        }
+        this.startPosition = from;
+        this.size = to - from + 1;
+        return this;
+    }
+
+    @Override
     public LayoutFieldBuilder.FilePartTypeStep dataType(DataTypeConverter dataTypeConverter) {
         this.dataTypeConverter = dataTypeConverter;
         return this;
@@ -50,7 +62,7 @@ public class BuildSteps implements LayoutFieldBuilder.NameStep, LayoutFieldBuild
 
     @Override
     public Field build() {
-        Field layoutField = new Field(size, name, dataTypeConverter, filePartType, obligatory);
+        Field layoutField = new Field(startPosition, size, name, dataTypeConverter, filePartType, obligatory);
         return layoutField;
     }
 }

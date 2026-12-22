@@ -8,13 +8,12 @@ public interface FilePartType {
     /** The value that identifies this part in the lines of the file. */
     String getValue();
 
-    /** @return the part identified by this value, or null if there is none */
-    static <T extends FilePartType> T getFilePartTypeByValue(String typeValue, Class<T> enumType) {
-        for (T filePart : enumType.getEnumConstants()) {
-            if (filePart.getValue().equals(typeValue)) {
-                return filePart;
-            }
-        }
+    /**
+     * The segment of the line, for layouts where the record type alone does not identify the part.
+     *
+     * @return null if this part has no segment
+     */
+    default String getSegment() {
         return null;
     }
 

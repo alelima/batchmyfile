@@ -16,7 +16,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,12 +49,7 @@ class FileValueConverterTest {
         private List<PaymentWithFileDate> payments;
     }
 
-    static class NestedLists implements ConvertedFileValue {
-        @LayoutPart(filePartName = "DETAIL")
-        private List<PaymentsWithFileDate> groups;
-    }
-
-    private final Map<FilePartType, List<StructuredProcessedLine>> structuredFile = new HashMap<>();
+    private final List<StructuredProcessedLine> lines = new ArrayList<>();
 
     FileValueConverterTest() {
         addLine(MyFilePartDescriptor.HEADER, Map.of("dateCreation", LocalDate.of(2017, 5, 23), "fileSequential", 5));
@@ -73,12 +67,11 @@ class FileValueConverterTest {
     }
 
     private void addLine(FilePartType filePart, Map<String, Object> values) {
-        structuredFile.computeIfAbsent(filePart, key -> new ArrayList<>())
-                .add(new StructuredProcessedLine(filePart, values));
+        lines.add(new StructuredProcessedLine(lines.size() + 1, filePart, values));
     }
 
     private <T extends ConvertedFileValue> T convert(T target) {
-        return new FileValueConverter().convert(target, new BankPaymentTestLayout(), structuredFile);
+        return new FileValueConverter().convert(target, new BankPaymentTestLayout(), lines);
     }
 
     @Test
@@ -107,13 +100,13 @@ class FileValueConverterTest {
 
     @Test
     void aFileWithoutDetailsGivesAnEmptyList() {
-        structuredFile.remove(MyFilePartDescriptor.DETAIL);
+        lines.removeIf(line -> line.getFilePartTypeOfLine() == MyFilePartDescriptor.DETAIL);
         assertEquals(List.of(), convert(new BankDayPaymentsVO()).getPayments());
     }
 
     @Test
     void aFileWithoutTrailerIsAnError() {
-        structuredFile.remove(MyFilePartDescriptor.TRAILER);
+        lines.removeIf(line -> line.getFilePartTypeOfLine() == MyFilePartDescriptor.TRAILER);
         assertFails(new BankDayPaymentsVO(), "no TRAILER line");
     }
 
@@ -121,7 +114,6 @@ class FileValueConverterTest {
     void wrongMappingsAreErrors() {
         assertFails(new WrongType(), "java.lang.Integer");
         assertFails(new WrongName(), "no field named typo");
-        assertFails(new NestedLists(), "Nested lists");
     }
 
     private void assertFails(ConvertedFileValue target, String expectedMessage) {

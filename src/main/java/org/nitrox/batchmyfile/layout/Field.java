@@ -15,6 +15,11 @@ public class Field {
     private int size;
 
     /**
+     * The first position of this field in the line, counting from 1, or 0 when it just follows the previous field.
+     */
+    private int startPosition;
+
+    /**
      * The name of field in your layout specification
      */
     private String name;
@@ -50,9 +55,22 @@ public class Field {
      * @param obligatory
      */
     public Field(int size, String name, DataTypeConverter dataTypeConverter, FilePartType filePartType, boolean obligatory) {
+        this(0, size, name, dataTypeConverter, filePartType, obligatory);
+    }
+
+    /**
+     * @param startPosition the first position of the field in the line, counting from 1,
+     *                      or 0 when it just follows the previous field
+     */
+    public Field(int startPosition, int size, String name, DataTypeConverter dataTypeConverter,
+                 FilePartType filePartType, boolean obligatory) {
+        if (startPosition < 0) {
+            throw new IllegalArgumentException("The positions of the field " + name + " must start from 1");
+        }
         if (size < 1) {
             throw new IllegalArgumentException("The size of the field " + name + " must be at least 1");
         }
+        this.startPosition = startPosition;
         this.size = size;
         this.name = name;
         this.dataTypeConverter = dataTypeConverter;
@@ -60,6 +78,10 @@ public class Field {
         this.obligatory = obligatory;
     }
     
+    public int getStartPosition() {
+        return startPosition;
+    }
+
     public int getSize() {
         return size;
     }
